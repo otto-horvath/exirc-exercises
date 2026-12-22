@@ -3,6 +3,12 @@
 Status: **design-session plan**, not a wrap-up guide. The goal is to draw and
 agree on the model before writing production code or rewriting tests.
 
+Progress on 2026-12-21: the lifecycle decisions are settled, and `Session` now
+registers without blocking and survives the welcome burst. The failure
+transitions and the pure `Handler` are still to do; see the
+[notes for next session](notes-for-next-session.md). The descriptions of the
+“current” code below refer to the design before that work.
+
 ## Why this session
 
 Exercise 3 added a `Session` process, but the implementation still treats the
@@ -157,7 +163,10 @@ stateDiagram-v2
 | `:ready` | `PING` | send `PONG` | `:ready` |
 | `:ready` | `PRIVMSG` / `JOIN` / `PART` / numerics | update conversation state, emit events | `:ready` |
 | any | unknown command | emit `:unknown`/server event | unchanged |
-| any | `tcp_closed` | emit disconnected, close | `:disconnected` |
+| `:registering` | `tcp_closed` | emit failure, close | `:failed` |
+| `:ready` | `tcp_closed` | emit disconnected, close | `:disconnected` |
+| `:ready` | `433` after a `NICK` | emit event, keep the current nick | `:ready` |
+| `:ready` | late registration timeout | ignore | `:ready` |
 
 The table is the whole design. “Waiting for `001`” is just being in
 `:registering`. “Waiting for a `WHOIS` reply” is a pending request in `:ready`.
@@ -423,6 +432,29 @@ state machine.
   session lifecycle tests.
 - Rewrite `Session` tests for the event contract and realistic bursts.
 - Keep `FakeIRCServer`; it is the deterministic boundary.
+
+## Decisions settled on 2026-12-21
+
+- **One process:** `Session` owns the socket and the state (item 1 below).
+- **Readiness:** events only; add `await_ready/2` if a script needs it (item 2).
+- **Registration failure:** notify the observer, close the socket, and stop with
+  a reason (item 3).
+- **Socket mode:** `active: :once`, re-armed after each chunk (item 4).
+- **Close by phase:** `tcp_closed` leads to `:failed` while registering and to
+  `:disconnected` when ready.
+- **Timeouts:** one `Process.send_after/3` timer for the whole registration,
+  cancelled on `001` and ignored if it arrives late. Connecting also needs a
+  timeout, because `:gen_tcp.connect/3` waits indefinitely by default.
+- **State follows facts:** the nick and channels change when the server confirms
+  them. A channel exists only after our own `JOIN` arrives. Quitting is the
+  exception: send `QUIT` and close without waiting.
+- **`433` while registering closes the connection by our choice.** The protocol
+  allows sending another `NICK`; trying an alternative nick can come later.
+
+- **Event shape:** a minimal `%Event{}` with `type` and `message`, sent as
+  `{:irc_event, event}` (item 5). Add fields when a test needs them.
+
+Items 6 to 8 below are still open for Session 3.6.
 
 ## Open decisions for the session
 

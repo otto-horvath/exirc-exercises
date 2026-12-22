@@ -6,24 +6,42 @@ defmodule Exirc.IRC.Registration do
   alias Exirc.IRC.Message
   alias Exirc.IRC.Connection
 
+  @type registration :: %{
+          required(:nick) => String.t(),
+          required(:username) => String.t(),
+          required(:realname) => String.t(),
+          optional(:password) => String.t() | nil
+        }
+
   # Time allowed for the whole registration, in milliseconds.
   @default_timeout 30_000
 
   @doc """
   Returns the registration messages in the order they must be sent.
+
+  Raises `ArgumentError` unless `:nick`, `:username`, and `:realname` are all
+  present and are strings.
   """
-  def messages(%{nick: nick, username: username, realname: realname} = registration) do
+  @spec messages(registration()) :: [Message.t()]
+  def messages(%{nick: nick, username: username, realname: realname} = registration)
+      when is_binary(nick) and is_binary(username) and is_binary(realname) do
     password = Map.get(registration, :password)
 
     [pass_command(password), nick_command(nick), user_command(username, realname)]
     |> Enum.reject(&is_nil/1)
   end
 
+  # The registration is left out of the message because it may hold a password.
+  def messages(_registration) do
+    raise ArgumentError, "registration requires :nick, :username, and :realname as strings"
+  end
+
   @doc """
   Sends the registration messages over `connection` and waits for the
   server's welcome reply (`001`).
   """
-
+  @spec register(Connection.t(), registration() | keyword(), timeout: non_neg_integer()) ::
+          {:ok, Connection.t(), Message.t()} | {:error, term()}
   def register(connection, registration, opts \\ [])
 
   def register(connection, registration, opts) do

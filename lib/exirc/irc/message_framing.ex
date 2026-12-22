@@ -9,6 +9,7 @@ defmodule Exirc.IRC.MessageFraming do
   Adds a chunk to the existing buffer and returns complete messages and the
   remaining incomplete buffer.
   """
+  @spec feed(buffer :: binary(), chunk :: binary()) :: {[binary()], binary()}
   def feed(buffer, chunk) do
     {messages, rest} = extract_messages(buffer <> chunk, [])
 

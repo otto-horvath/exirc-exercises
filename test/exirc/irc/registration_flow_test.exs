@@ -214,18 +214,16 @@ defmodule Exirc.IRC.RegistrationFlowTest do
       FakeIRCServer.assert_closed(server)
     end
 
-    # OTP surfaces different OS socket errors here: :einval on Ubuntu and
-    # :eaddrnotavail on macOS. Revisit with a deterministic TCP failure setup.
-    @tag :skip
     test "returns the send error instead of waiting for a welcome" do
-      # A UDP socket is a deterministic stand-in for a broken TCP socket:
-      # :gen_tcp.send/2 fails immediately with :einval, while :gen_tcp.recv/2
-      # only times out. Ignoring the send error therefore ends in :timeout.
+      # A UDP socket stands in for a broken TCP socket: :gen_tcp.send/2 fails
+      # immediately, while :gen_tcp.recv/2 only times out. Ignoring the send
+      # error therefore ends in :timeout. The send error itself depends on the
+      # OS (:einval on Linux, :eaddrnotavail on macOS), so it is not asserted.
       {:ok, socket} = :gen_udp.open(0, [:binary, active: false])
       connection = %Connection{socket: socket}
 
-      assert Registration.register(connection, @registration, timeout: 50) ==
-               {:error, :einval}
+      assert {:error, reason} = Registration.register(connection, @registration, timeout: 50)
+      assert reason != :timeout
     end
 
     test "returns an error when no welcome arrives in time" do

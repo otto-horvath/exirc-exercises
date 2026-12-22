@@ -1,6 +1,7 @@
 defmodule Exirc.IRC.Session do
   use GenServer
 
+  alias Exirc.IRC.Event
   alias Exirc.IRC.MessageParser
   alias Exirc.IRC.MessageFraming
   alias Exirc.IRC.Message
@@ -11,59 +12,79 @@ defmodule Exirc.IRC.Session do
   def init(%{host: host, port: port, params: params, observer: observer}) do
     {:ok, connection} = Connection.connect(host, port)
 
-    {:ok, %{connection: connection, observer: observer}, {:continue, params}}
+    state = %{
+      phase: :connecting,
+      connection: connection,
+      observer: observer,
+      registration: Map.new(params)
+    }
+
+    {:ok, state, {:continue, :register}}
   end
 
   @impl true
-  def handle_continue(params, %{connection: connection, observer: observer} = state) do
-    {:ok, connection, _message} = Registration.register(connection, params)
+  def handle_continue(:register, %{connection: connection} = state) do
+    {registration, state} = Map.pop!(state, :registration)
 
-    %Connection{messages: messages} = connection
+    case send_messages(connection, Registration.messages(registration)) do
+      :ok ->
+        Connection.activate(connection)
+        {:noreply, %{state | phase: :registering}}
 
-    messages
-    |> Enum.map(&MessageParser.parse/1)
-    |> Enum.each(fn message -> handle_irc_message(message, connection, observer) end)
-
-    :inet.setopts(connection.socket, active: true)
-
-    {:noreply, %{state | connection: %Connection{connection | messages: []}}}
+      {:error, reason} ->
+        {:stop, {:registration_failed, reason}, state}
+    end
   end
 
   @impl true
-  def handle_info({:tcp, _socket, bytes}, %{connection: connection, observer: observer}) do
-    %Connection{buffer: buffer, messages: old_messages} = connection
-    {messages, buffer} = MessageFraming.feed(buffer, bytes)
+  def handle_info({:tcp, _socket, bytes}, %{connection: %Connection{} = connection} = state) do
+    {lines, buffer} = MessageFraming.feed(connection.buffer, bytes)
+    state = %{state | connection: %Connection{connection | buffer: buffer}}
 
-    updated_messages = old_messages ++ messages
-
-    irc_messages =
-      updated_messages
+    state =
+      lines
       |> Enum.map(&MessageParser.parse/1)
+      |> Enum.reduce(state, &handle_irc_message/2)
 
-    irc_messages
-    |> Enum.filter(fn %Message{command: command} -> command == "PING" end)
-    |> Enum.each(fn message -> handle_irc_message(message, connection, observer) end)
+    Connection.activate(state.connection)
 
-    irc_messages
-    |> Enum.filter(fn %Message{command: command} -> command != "PING" end)
-    |> Enum.each(fn message -> handle_irc_message(message, connection, observer) end)
-
-    updated_connection = %Connection{connection | messages: [], buffer: buffer}
-
-    {:noreply, %{connection: updated_connection, observer: observer}}
+    {:noreply, state}
   end
 
-  defp handle_irc_message(%Message{command: "PING", params: params}, connection, _observer) do
-    Connection.send_message(connection, %Message{command: "PONG", params: params})
+  defp send_messages(connection, messages) do
+    Enum.reduce_while(messages, :ok, fn message, :ok ->
+      case Connection.send_message(connection, message) do
+        {:ok, _connection} -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
   end
 
-  defp handle_irc_message(%Message{command: "NOTICE"} = _message, _connection, observer)
-       when is_nil(observer), do: :noop
-
-  defp handle_irc_message(%Message{command: "NOTICE"} = message, _connection, observer) do
-    send(observer, {:irc_message, message})
+  # Each clause handles one message and returns the state for the next one.
+  defp handle_irc_message(%Message{command: "PING", params: params}, state) do
+    Connection.send_message(state.connection, %Message{command: "PONG", params: params})
+    state
   end
 
+  defp handle_irc_message(%Message{command: "001"} = message, %{phase: :registering} = state) do
+    notify(state.observer, %Event{type: :registered, message: message})
+    %{state | phase: :ready}
+  end
+
+  defp handle_irc_message(%Message{} = message, state) do
+    notify(state.observer, %Event{type: :server, message: message})
+    state
+  end
+
+  defp notify(nil, _event), do: :ok
+  defp notify(observer, event), do: send(observer, {:irc_event, event})
+
+  @spec start_link(
+          String.t(),
+          :inet.port_number(),
+          Registration.registration() | keyword(),
+          observer: pid() | nil
+        ) :: GenServer.on_start()
   def start_link(host, port, params, opts \\ [])
 
   def start_link(host, port, params, opts) do

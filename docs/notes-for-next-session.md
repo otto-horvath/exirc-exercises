@@ -6,54 +6,58 @@ the current one (see [AGENTS.md](../AGENTS.md)). Remove an item once it is done.
 
 ## Where we stopped
 
-- 2026-11-12: design review session. No production code or test changes.
-- Created [Session 3.5 — Asynchronous IRC and the connection lifecycle](session-3.5-async-irc-connection-lifecycle.md).
-- Decisions made:
-  - Move to active socket input from the start.
-  - Replace `handle_irc_message/3` with a reducer.
-  - Model the lifecycle explicitly: connect → register → ready.
-  - The current `Session` is not usable against a real server: it raises
-    `FunctionClauseError` on any message other than `PING`/`NOTICE` and has no
-    `{:tcp_closed, socket}` clause. The fake-server tests only script `001`,
-    `PING`, and `NOTICE`, so the suite stays green.
-  - Tests may be rewritten; the current `Session` tests describe the narrow old
-    contract, not the behavior we want.
-- Planned sessions:
-  - **3.5** — model and lifecycle, registration without blocking, first red
-    test.
-  - **3.6** — inbound/outbound flow, reducer and events, correlated replies,
-    module/test plan.
-  - Duration is decided when each session starts.
-- Before starting 3.5, discuss the “commands are intents, events are facts”
-  model further.
+- 2026-12-21: finished the Exercise 3 cleanup, settled the Session 3.5
+  decisions, and started the session refactor. The suite is green: 79 passed, 0
+  skipped. The green checkpoint is `13d7168`.
+- Branches, neither pushed nor merged: `refactor/exercise-3-followups` (cleanup)
+  and, on top of it, `refactor/session-lifecycle` (current work).
+- `Session` now registers without blocking, tracks `phase`, handles messages in
+  arrival order, and sends `{:irc_event, %Event{}}` to its observer. It survives
+  a realistic welcome burst.
+- The model and decisions are in the
+  [Session 3.5 plan](session-3.5-async-irc-connection-lifecycle.md).
 - `.vscode/` and `erl_crash.dump` are untracked; do not commit them.
-- The Exercise 3 green-test checkpoint is `2062ee1`.
+
+## Next: the failure rows of the lifecycle table
+
+`Session` no longer calls `Registration.register/3`, so these are not handled
+yet. Write a behavior test for each:
+
+- `433`, `464`, and `ERROR` while registering: notify the observer, close, stop.
+- Registration timeout: one timer, cancelled on `001`, ignored if late.
+- `{:tcp_closed, socket}`: `:failed` while registering, `:disconnected` when
+  ready. It currently crashes the session.
+- Connect error and connect timeout: `init/1` crashes on an error and can block
+  `start_link`.
+
+## Then: remaining Session 3.6 topics
+
+- Move the message clauses into a pure `Handler` that returns events and
+  outbound messages.
+- Decide the fate of `Registration.register/3`, `Connection.recv_message/2`, and
+  the `Connection.messages` field, which `Session` no longer uses.
+- Pending requests and deferred replies for `WHOIS`/`LIST`.
+- Ownership and bounds of the server log.
+
+## Design notes for Exercise 4 (chat)
+
+- The server confirms changes to shared state (`JOIN`, `PART`, `NICK`), but not
+  a `PRIVMSG`: success is silent, and a rejection usually arrives as an error
+  such as `404` or `401`.
+- Decision: use local echo. `Session` emits a `:message_sent` event once the
+  message is written to the socket, and interfaces draw only from events. It
+  means "sent", not "delivered".
+- In Exercise 6, the IRCv3
+  [`echo-message`](https://ircv3.net/specs/extensions/echo-message) capability
+  makes the server send our messages back. Turn local echo off when it is
+  active, or messages appear twice.
+- Open: `%Event{}` does not say which session it came from, so an observer of
+  several sessions cannot tell them apart.
 
 ## Deferred cleanup
 
-These are intentionally out of scope for the 3.5/3.6 design sessions. Do not
-start them unless the user asks.
-
-- `String.Chars` for `%Message{}` (postponed, not rejected): `to_string/1`
-  would return the line without CRLF; add `@type t` and public `@spec`s; the
-  formatter tests would change if adopted.
-- Guard the required registration fields (`is_binary/1`); decide what
-  `Connection.connect/3` should do with its unused `opts`.
-- The skipped registration send-error test: Ubuntu 24.04 with OTP 29.1.1
-  returned `:einval`, macOS returned `:eaddrnotavail` for the UDP socket passed
-  to `:gen_tcp.send/2`. Revisit the intended contract and a deterministic TCP
-  failure setup.
-
-## Superseded by the 3.5/3.6 refactor
-
-These Exercise 3 follow-ups are symptoms of the synchronous `recv_message`
-design and the narrow event contract. Do not fix them in isolation; the 3.5
-plan proposes their replacement.
-
-- Review the shape of the state shared by the session callbacks.
-- Improve `Connection.messages` handling; separate pending input from handled
-  history.
-- Revisit how `handle_irc_message/3` is called from multiple callbacks.
-- Decide whether changing socket mode belongs in `Session` or `Connection`.
-- Separate callback adapters from session logic.
-- Surface pre-welcome messages instead of dropping them in `Registration`.
+- `MessageFormatter` puts the rejected parameter in its `ArgumentError` message.
+  For a `PASS` with an invalid password (for example one containing LF), that
+  is the password. Decide how to report the error without the value.
+- If `Registration.messages/1` raises inside `Session`, the crash log prints the
+  state, which still holds the password at that point.
