@@ -39,6 +39,21 @@ yet. Write a behavior test for each:
 - Pending requests and deferred replies for `WHOIS`/`LIST`.
 - Ownership and bounds of the server log.
 
+## Design notes for Exercise 4 (chat)
+
+- The server confirms changes to shared state (`JOIN`, `PART`, `NICK`), but not
+  a `PRIVMSG`: success is silent, and a rejection usually arrives as an error
+  such as `404` or `401`.
+- Decision: use local echo. `Session` emits a `:message_sent` event once the
+  message is written to the socket, and interfaces draw only from events. It
+  means "sent", not "delivered".
+- In Exercise 6, the IRCv3
+  [`echo-message`](https://ircv3.net/specs/extensions/echo-message) capability
+  makes the server send our messages back. Turn local echo off when it is
+  active, or messages appear twice.
+- Open: `%Event{}` does not say which session it came from, so an observer of
+  several sessions cannot tell them apart.
+
 ## Deferred cleanup
 
 - `MessageFormatter` puts the rejected parameter in its `ArgumentError` message.
