@@ -91,6 +91,30 @@ defmodule Exirc.IRC.SessionTest do
     GenServer.stop(session)
   end
 
+  test "keeps receiving messages across separate TCP deliveries" do
+    server = FakeIRCServer.listen()
+
+    {:ok, session} =
+      Session.start_link("127.0.0.1", server.port, @registration, observer: self())
+
+    server = FakeIRCServer.accept(server)
+
+    assert FakeIRCServer.recv_line(server) == "NICK remo"
+    assert FakeIRCServer.recv_line(server) == "USER remo 0 * :Remo the Chameleon"
+    FakeIRCServer.send_line(server, ":irc.test 001 remo :Welcome to the Test IRC Network remo")
+
+    # Waiting for each notice before sending the next forces separate
+    # deliveries. The first may still arrive together with 001, so it takes
+    # three to prove that the socket is re-armed after a delivery.
+    for text <- ["first", "second", "third"] do
+      FakeIRCServer.send_line(server, ":irc.test NOTICE remo :#{text}")
+
+      assert_receive {:irc_event, %Event{type: :server, message: %Message{params: [_, ^text]}}}
+    end
+
+    GenServer.stop(session)
+  end
+
   describe "lifecycle" do
     # A crashing session would otherwise take the linked test process with it
     # and hide which expectation failed.

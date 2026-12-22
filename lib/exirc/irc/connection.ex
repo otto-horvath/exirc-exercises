@@ -38,6 +38,15 @@ defmodule Exirc.IRC.Connection do
   def close(%__MODULE__{socket: socket}), do: :gen_tcp.close(socket)
 
   @doc """
+  Asks for the next chunk of bytes as one `{:tcp, socket, bytes}` message to
+  the process that owns the socket.
+
+  Call it again after handling each chunk; until then the socket stays silent.
+  """
+  @spec activate(t()) :: :ok | {:error, term()}
+  def activate(%__MODULE__{socket: socket}), do: :inet.setopts(socket, active: :once)
+
+  @doc """
   Sends one IRC message to the server.
   """
   @spec send_message(t(), Message.t()) :: {:ok, t()} | {:error, term()}
