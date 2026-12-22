@@ -11,12 +11,21 @@ defmodule Exirc.IRC.Registration do
 
   @doc """
   Returns the registration messages in the order they must be sent.
+
+  Raises `ArgumentError` unless `:nick`, `:username`, and `:realname` are all
+  present and are strings.
   """
-  def messages(%{nick: nick, username: username, realname: realname} = registration) do
+  def messages(%{nick: nick, username: username, realname: realname} = registration)
+      when is_binary(nick) and is_binary(username) and is_binary(realname) do
     password = Map.get(registration, :password)
 
     [pass_command(password), nick_command(nick), user_command(username, realname)]
     |> Enum.reject(&is_nil/1)
+  end
+
+  # The registration is left out of the message because it may hold a password.
+  def messages(_registration) do
+    raise ArgumentError, "registration requires :nick, :username, and :realname as strings"
   end
 
   @doc """
