@@ -5,7 +5,7 @@ defmodule Exirc.IRC.ConnectionTest do
   alias Exirc.IRC.Message
   alias Exirc.Test.FakeIRCServer
 
-  # connect/3 returns once the OS has queued the connection, so the test
+  # connect/2 returns once the OS has queued the connection, so the test
   # process can play both the client and the fake server.
   setup do
     server = FakeIRCServer.listen()

@@ -17,7 +17,7 @@ defmodule Exirc.IRC.Connection do
   @doc """
   Opens a connection to `host` and `port`.
   """
-  def connect(host, port, _opts \\ []) do
+  def connect(host, port) do
     case :gen_tcp.connect(String.to_charlist(host), port, [:binary, active: false]) do
       {:ok, socket} ->
         {:ok, %__MODULE__{socket: socket}}
