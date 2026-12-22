@@ -18,31 +18,20 @@ the current one (see [AGENTS.md](../AGENTS.md)). Remove an item once it is done.
     `PING`, and `NOTICE`, so the suite stays green.
   - Tests may be rewritten; the current `Session` tests describe the narrow old
     contract, not the behavior we want.
-- Planned sessions:
-  - **3.5** — model and lifecycle, registration without blocking, first red
-    test.
-  - **3.6** — inbound/outbound flow, reducer and events, correlated replies,
-    module/test plan.
-  - Duration is decided when each session starts.
-- Before starting 3.5, discuss the “commands are intents, events are facts”
-  model further.
+- 2026-12-21: finished the Exercise 3 cleanup on `refactor/exercise-3-followups`
+  (not pushed) and settled the Session 3.5 lifecycle decisions, recorded in the
+  plan.
+- Next: **Session 3.6** — inbound/outbound flow, reducer and events, correlated
+  replies, module/test plan. It must settle the event shape before the first
+  red test (the welcome burst) can be written.
 - `.vscode/` and `erl_crash.dump` are untracked; do not commit them.
 - The Exercise 3 green-test checkpoint is `2062ee1`.
 
 ## Deferred cleanup
 
-These are intentionally out of scope for the 3.5/3.6 design sessions. Do not
-start them unless the user asks.
-
-- `String.Chars` for `%Message{}` (postponed, not rejected): `to_string/1`
-  would return the line without CRLF; add `@type t` and public `@spec`s; the
-  formatter tests would change if adopted.
-- Guard the required registration fields (`is_binary/1`); decide what
-  `Connection.connect/3` should do with its unused `opts`.
-- The skipped registration send-error test: Ubuntu 24.04 with OTP 29.1.1
-  returned `:einval`, macOS returned `:eaddrnotavail` for the UDP socket passed
-  to `:gen_tcp.send/2`. Revisit the intended contract and a deterministic TCP
-  failure setup.
+- `MessageFormatter` puts the rejected parameter in its `ArgumentError` message.
+  For a `PASS` with an invalid password (for example one containing LF), that
+  is the password. Decide how to report the error without the value.
 
 ## Superseded by the 3.5/3.6 refactor
 
