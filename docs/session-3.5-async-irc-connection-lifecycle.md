@@ -3,6 +3,12 @@
 Status: **design-session plan**, not a wrap-up guide. The goal is to draw and
 agree on the model before writing production code or rewriting tests.
 
+Progress on 2026-12-21: the lifecycle decisions are settled, and `Session` now
+registers without blocking and survives the welcome burst. The failure
+transitions and the pure `Handler` are still to do; see the
+[notes for next session](notes-for-next-session.md). The descriptions of the
+“current” code below refer to the design before that work.
+
 ## Why this session
 
 Exercise 3 added a `Session` process, but the implementation still treats the
@@ -445,7 +451,10 @@ state machine.
 - **`433` while registering closes the connection by our choice.** The protocol
   allows sending another `NICK`; trying an alternative nick can come later.
 
-Items 5 to 8 below are still open for Session 3.6.
+- **Event shape:** a minimal `%Event{}` with `type` and `message`, sent as
+  `{:irc_event, event}` (item 5). Add fields when a test needs them.
+
+Items 6 to 8 below are still open for Session 3.6.
 
 ## Open decisions for the session
 
