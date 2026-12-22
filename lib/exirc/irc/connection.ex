@@ -12,11 +12,18 @@ defmodule Exirc.IRC.Connection do
 
   # The socket and any received bytes that do not yet form a complete IRC
   # message.
+  @type t :: %__MODULE__{
+          socket: :gen_tcp.socket(),
+          buffer: binary(),
+          messages: [binary()]
+        }
+
   defstruct [:socket, buffer: "", messages: []]
 
   @doc """
   Opens a connection to `host` and `port`.
   """
+  @spec connect(String.t(), :inet.port_number()) :: {:ok, t()} | {:error, term()}
   def connect(host, port) do
     case :gen_tcp.connect(String.to_charlist(host), port, [:binary, active: false]) do
       {:ok, socket} ->
@@ -27,11 +34,13 @@ defmodule Exirc.IRC.Connection do
     end
   end
 
+  @spec close(t()) :: :ok
   def close(%__MODULE__{socket: socket}), do: :gen_tcp.close(socket)
 
   @doc """
   Sends one IRC message to the server.
   """
+  @spec send_message(t(), Message.t()) :: {:ok, t()} | {:error, term()}
   def send_message(%__MODULE__{} = connection, %Message{} = message) do
     line =
       message
@@ -47,6 +56,7 @@ defmodule Exirc.IRC.Connection do
   Receives the next IRC message from the server, waiting for more bytes when
   no complete message is available yet.
   """
+  @spec recv_message(t(), timeout()) :: {:ok, t(), Message.t()} | {:error, term()}
   def recv_message(connection, timeout \\ :infinity)
 
   def recv_message(%__MODULE__{messages: []} = connection, timeout) do

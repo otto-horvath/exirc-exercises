@@ -64,6 +64,12 @@ defmodule Exirc.IRC.Session do
     send(observer, {:irc_message, message})
   end
 
+  @spec start_link(
+          String.t(),
+          :inet.port_number(),
+          Registration.registration() | keyword(),
+          observer: pid() | nil
+        ) :: GenServer.on_start()
   def start_link(host, port, params, opts \\ [])
 
   def start_link(host, port, params, opts) do

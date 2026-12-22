@@ -8,6 +8,7 @@ defmodule Exirc.IRC.MessageFormatter do
   @doc """
   Formats one IRC message for sending to a server.
   """
+  @spec format(Message.t()) :: String.t()
   def format(%Message{command: command, params: params}) do
     prepared_params = join_params(params)
     line = Enum.join([command | prepared_params], " ")

@@ -8,6 +8,7 @@ defmodule Exirc.IRC.MessageParser do
   @doc """
   Parses one IRC message line.
   """
+  @spec parse(String.t()) :: Message.t()
   def parse(message) do
     {tags, message} = parse_tags(message)
     {prefix, message} = parse_prefix(message)
