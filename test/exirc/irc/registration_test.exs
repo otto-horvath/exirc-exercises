@@ -35,6 +35,14 @@ defmodule Exirc.IRC.RegistrationTest do
     assert_raise FunctionClauseError, fn -> Registration.messages(without_nick) end
   end
 
+  for field <- [:nick, :username, :realname], value <- [nil, :remo] do
+    test "fails fast when #{field} is #{inspect(value)} instead of a string" do
+      registration = Map.put(@registration, unquote(field), unquote(value))
+
+      assert_raise FunctionClauseError, fn -> Registration.messages(registration) end
+    end
+  end
+
   test "registration messages format as wire lines" do
     assert @registration
            |> Registration.messages()
